@@ -469,6 +469,11 @@ class Disciple_Tools_Homescreen_Apps_My_Contacts_Magic_Link extends DT_Magic_Url
             return false;
         }
 
+        // Only contact records
+        if ( get_post_type( $contact_id ) !== 'contacts' ) {
+            return false;
+        }
+
         $owner_contact = DT_Posts::get_post( 'contacts', $owner_contact_id, true, false );
         if ( is_wp_error( $owner_contact ) ) {
             return false;
