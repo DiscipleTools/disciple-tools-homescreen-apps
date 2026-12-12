@@ -495,10 +495,10 @@ const MyContactsApp = createApp({
         // Field rendering helpers
         function renderFieldIcon(field) {
             if (field.icon && !field.icon.includes('undefined')) {
-                return `<img class="field-icon" src="${escapeHtml(field.icon)}" alt="" width="12" height="12">`;
+                return `<img class="field-icon" src="${escapeAttr(field.icon)}" alt="" width="12" height="12">`;
             }
             if (field.font_icon && !field.font_icon.includes('undefined')) {
-                return `<i class="${escapeHtml(field.font_icon)} field-icon"></i>`;
+                return `<i class="${escapeAttr(field.font_icon)} field-icon"></i>`;
             }
             return '';
         }
