@@ -20,7 +20,7 @@ class Disciple_Tools_Homescreen_Apps_My_Contacts_Magic_Link extends DT_Magic_Url
     public $show_app_tile = true;
     private $meta_key = '';
 
-    private const NON_EDITABLE_TYPES = [ 'user_select', 'link' ];
+    private const NON_EDITABLE_TYPES = [ 'user_select', 'link', 'file_upload' ];
 
     private static $_instance = null;
 
@@ -379,7 +379,7 @@ class Disciple_Tools_Homescreen_Apps_My_Contacts_Magic_Link extends DT_Magic_Url
                 'font_icon'      => $field_setting['font-icon'] ?? '',
                 'order'          => is_numeric( $field_order ) ? intval( $field_order ) : 100,
                 'component_html' => $component_html,
-                'editable'       => ! in_array( $field_type, self::NON_EDITABLE_TYPES, true ),
+                'editable'       => $this->is_editable_field( $field_key, $field_setting, $tile_settings ),
             ];
 
             $tiles_with_fields[ $tile_key ]['fields'][] = $field_data;
@@ -446,7 +446,35 @@ class Disciple_Tools_Homescreen_Apps_My_Contacts_Magic_Link extends DT_Magic_Url
 
     private function is_editable_field( $field_key, $field_setting, $tile_settings ) {
         return $this->is_app_field( $field_key, $field_setting, $tile_settings )
+            && empty( $field_setting['readonly'] )
             && ! in_array( $field_setting['type'] ?? 'text', self::NON_EDITABLE_TYPES, true );
+    }
+
+    /**
+     * Communication-channel keys and location grid_meta ids in a value must already belong to this contact's field,
+     * since the theme deletes or updates whatever key or id it is given.
+     */
+    private function value_ids_belong_to_contact( $contact_id, $field_key, $field_type, $field_value ) {
+        $id_keys = [
+            'communication_channel' => 'key',
+            'location_meta'         => 'grid_meta_id',
+        ];
+        $id_key = $id_keys[ $field_type ] ?? '';
+        if ( empty( $id_key ) || ! is_array( $field_value ) ) {
+            return true;
+        }
+        $values = $field_value['values'] ?? $field_value;
+        if ( ! is_array( $values ) ) {
+            return true;
+        }
+        $contact = DT_Posts::get_post( 'contacts', $contact_id, false, false );
+        $existing = is_wp_error( $contact ) ? [] : array_map( 'strval', array_column( $contact[ $field_key ] ?? [], $id_key ) );
+        foreach ( $values as $value ) {
+            if ( is_array( $value ) && isset( $value[ $id_key ] ) && ! in_array( (string) $value[ $id_key ], $existing, true ) ) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -811,6 +839,10 @@ class Disciple_Tools_Homescreen_Apps_My_Contacts_Magic_Link extends DT_Magic_Url
         // The JS uses ComponentService.convertValue() to format the value correctly for DT_Posts
         // so we can pass it directly without transformation
         $update_data = [ $field_key => $field_value ];
+
+        if ( ! $this->value_ids_belong_to_contact( $contact_id, $field_key, $field_setting['type'] ?? '', $field_value ) ) {
+            return new WP_Error( 'invalid_value', 'This value does not belong to this contact', [ 'status' => 400 ] );
+        }
 
         $connection_check = $this->check_connection_permissions( $owner_contact_id, $contact_id, $update_data );
         if ( is_wp_error( $connection_check ) ) {
