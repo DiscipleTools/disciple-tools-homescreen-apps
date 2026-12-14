@@ -20,7 +20,7 @@ class Disciple_Tools_Homescreen_Apps_My_Contacts_Magic_Link extends DT_Magic_Url
     public $show_app_tile = true;
     private $meta_key = '';
 
-    private const NON_EDITABLE_TYPES = [ 'user_select', 'link' ];
+    private const NON_EDITABLE_TYPES = [ 'user_select', 'link', 'file_upload' ];
 
     private static $_instance = null;
 
@@ -229,6 +229,7 @@ class Disciple_Tools_Homescreen_Apps_My_Contacts_Magic_Link extends DT_Magic_Url
         if ( ! empty( $owner_contact['subassigned_on'] ) ) {
             $subassigned_contacts = DT_Posts::list_posts( 'contacts', [
                 'subassigned' => [ $owner_contact_id ],
+                'type'        => [ '-user' ],
                 'sort'        => '-last_modified',
                 'limit'       => 100,
             ], false );
@@ -378,7 +379,7 @@ class Disciple_Tools_Homescreen_Apps_My_Contacts_Magic_Link extends DT_Magic_Url
                 'font_icon'      => $field_setting['font-icon'] ?? '',
                 'order'          => is_numeric( $field_order ) ? intval( $field_order ) : 100,
                 'component_html' => $component_html,
-                'editable'       => ! in_array( $field_type, self::NON_EDITABLE_TYPES, true ),
+                'editable'       => $this->is_editable_field( $field_key, $field_setting, $tile_settings ),
             ];
 
             $tiles_with_fields[ $tile_key ]['fields'][] = $field_data;
@@ -418,11 +419,13 @@ class Disciple_Tools_Homescreen_Apps_My_Contacts_Magic_Link extends DT_Magic_Url
 
     /**
      * The user the link's owner contact belongs to. Only trusted when that user's own
-     * corresponds_to_contact option points back at the contact, since the contact-side meta is editable.
+     * corresponds_to_contact option points back at the contact, since the contact-side meta is editable,
+     * and while that user is still a member of this site with access to contacts.
      */
     private function get_owner_user_id( $owner_contact_id ) {
         $user_id = (int) get_post_meta( $owner_contact_id, 'corresponds_to_user', true );
-        if ( $user_id && (int) get_user_option( 'corresponds_to_contact', $user_id ) === (int) $owner_contact_id ) {
+        if ( $user_id && (int) get_user_option( 'corresponds_to_contact', $user_id ) === (int) $owner_contact_id
+            && is_user_member_of_blog( $user_id ) && user_can( $user_id, 'access_contacts' ) ) {
             return $user_id;
         }
         return 0;
@@ -445,7 +448,35 @@ class Disciple_Tools_Homescreen_Apps_My_Contacts_Magic_Link extends DT_Magic_Url
 
     private function is_editable_field( $field_key, $field_setting, $tile_settings ) {
         return $this->is_app_field( $field_key, $field_setting, $tile_settings )
+            && empty( $field_setting['readonly'] )
             && ! in_array( $field_setting['type'] ?? 'text', self::NON_EDITABLE_TYPES, true );
+    }
+
+    /**
+     * Communication-channel keys and location grid_meta ids in a value must already belong to this contact's field,
+     * since the theme deletes or updates whatever key or id it is given.
+     */
+    private function value_ids_belong_to_contact( $contact_id, $field_key, $field_type, $field_value ) {
+        $id_keys = [
+            'communication_channel' => 'key',
+            'location_meta'         => 'grid_meta_id',
+        ];
+        $id_key = $id_keys[ $field_type ] ?? '';
+        if ( empty( $id_key ) || ! is_array( $field_value ) ) {
+            return true;
+        }
+        $values = $field_value['values'] ?? $field_value;
+        if ( ! is_array( $values ) ) {
+            return true;
+        }
+        $contact = DT_Posts::get_post( 'contacts', $contact_id, false, false );
+        $existing = is_wp_error( $contact ) ? [] : array_map( 'strval', array_column( $contact[ $field_key ] ?? [], $id_key ) );
+        foreach ( $values as $value ) {
+            if ( is_array( $value ) && isset( $value[ $id_key ] ) && ! in_array( (string) $value[ $id_key ], $existing, true ) ) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -479,8 +510,8 @@ class Disciple_Tools_Homescreen_Apps_My_Contacts_Magic_Link extends DT_Magic_Url
             return false;
         }
 
-        // Check if contact is in subassigned
-        if ( ! empty( $owner_contact['subassigned_on'] ) ) {
+        // Check if contact is in subassigned. User contacts are skipped: the subassigned_on row can be added from the owner's side onto any listable user's contact.
+        if ( ! empty( $owner_contact['subassigned_on'] ) && get_post_meta( $contact_id, 'type', true ) !== 'user' ) {
             foreach ( $owner_contact['subassigned_on'] as $subassigned ) {
                 if ( ( $subassigned['ID'] ?? null ) === $contact_id ) {
                     return true;
@@ -811,6 +842,10 @@ class Disciple_Tools_Homescreen_Apps_My_Contacts_Magic_Link extends DT_Magic_Url
         // so we can pass it directly without transformation
         $update_data = [ $field_key => $field_value ];
 
+        if ( ! $this->value_ids_belong_to_contact( $contact_id, $field_key, $field_setting['type'] ?? '', $field_value ) ) {
+            return new WP_Error( 'invalid_value', 'This value does not belong to this contact', [ 'status' => 400 ] );
+        }
+
         $connection_check = $this->check_connection_permissions( $owner_contact_id, $contact_id, $update_data );
         if ( is_wp_error( $connection_check ) ) {
             return $connection_check;
@@ -903,7 +938,7 @@ class Disciple_Tools_Homescreen_Apps_My_Contacts_Magic_Link extends DT_Magic_Url
             case 'tags':
                 // Get existing tags for this field
                 $existing_tags = Disciple_Tools_Posts::get_multi_select_options( 'contacts', $field_key, false );
-                if ( ! empty( $existing_tags ) ) {
+                if ( ! empty( $existing_tags ) && ! is_wp_error( $existing_tags ) ) {
                     foreach ( $existing_tags as $tag ) {
                         // Filter by query if provided
                         if ( empty( $query ) || stripos( $tag, $query ) !== false ) {
