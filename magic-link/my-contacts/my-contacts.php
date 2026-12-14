@@ -938,7 +938,7 @@ class Disciple_Tools_Homescreen_Apps_My_Contacts_Magic_Link extends DT_Magic_Url
             case 'tags':
                 // Get existing tags for this field
                 $existing_tags = Disciple_Tools_Posts::get_multi_select_options( 'contacts', $field_key, false );
-                if ( ! empty( $existing_tags ) ) {
+                if ( ! empty( $existing_tags ) && ! is_wp_error( $existing_tags ) ) {
                     foreach ( $existing_tags as $tag ) {
                         // Filter by query if provided
                         if ( empty( $query ) || stripos( $tag, $query ) !== false ) {
