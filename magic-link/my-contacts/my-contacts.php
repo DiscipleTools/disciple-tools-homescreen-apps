@@ -229,6 +229,7 @@ class Disciple_Tools_Homescreen_Apps_My_Contacts_Magic_Link extends DT_Magic_Url
         if ( ! empty( $owner_contact['subassigned_on'] ) ) {
             $subassigned_contacts = DT_Posts::list_posts( 'contacts', [
                 'subassigned' => [ $owner_contact_id ],
+                'type'        => [ '-user' ],
                 'sort'        => '-last_modified',
                 'limit'       => 100,
             ], false );
@@ -479,8 +480,8 @@ class Disciple_Tools_Homescreen_Apps_My_Contacts_Magic_Link extends DT_Magic_Url
             return false;
         }
 
-        // Check if contact is in subassigned
-        if ( ! empty( $owner_contact['subassigned_on'] ) ) {
+        // Check if contact is in subassigned. User contacts are skipped: the subassigned_on row can be added from the owner's side onto any listable user's contact.
+        if ( ! empty( $owner_contact['subassigned_on'] ) && get_post_meta( $contact_id, 'type', true ) !== 'user' ) {
             foreach ( $owner_contact['subassigned_on'] as $subassigned ) {
                 if ( ( $subassigned['ID'] ?? null ) === $contact_id ) {
                     return true;
