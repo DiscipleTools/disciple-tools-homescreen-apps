@@ -419,11 +419,13 @@ class Disciple_Tools_Homescreen_Apps_My_Contacts_Magic_Link extends DT_Magic_Url
 
     /**
      * The user the link's owner contact belongs to. Only trusted when that user's own
-     * corresponds_to_contact option points back at the contact, since the contact-side meta is editable.
+     * corresponds_to_contact option points back at the contact, since the contact-side meta is editable,
+     * and while that user is still a member of this site with access to contacts.
      */
     private function get_owner_user_id( $owner_contact_id ) {
         $user_id = (int) get_post_meta( $owner_contact_id, 'corresponds_to_user', true );
-        if ( $user_id && (int) get_user_option( 'corresponds_to_contact', $user_id ) === (int) $owner_contact_id ) {
+        if ( $user_id && (int) get_user_option( 'corresponds_to_contact', $user_id ) === (int) $owner_contact_id
+            && is_user_member_of_blog( $user_id ) && user_can( $user_id, 'access_contacts' ) ) {
             return $user_id;
         }
         return 0;
