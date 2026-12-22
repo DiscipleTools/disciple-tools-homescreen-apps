@@ -634,7 +634,7 @@ class Disciple_Tools_Homescreen_Apps_Dispatcher_Magic_Link extends DT_Magic_Url_
             // Calculate proximity level for each user
             // 0 = exact match, 1 = parent match, etc.
             foreach ( $users_in_location as $l ) {
-                $level = (int) $location['level'] - $levels[ $l['grid_id'] ]['level'];
+                $level = (int) $location['level'] - ( $levels[ $l['grid_id'] ]['level'] ?? 0 );
                 if ( ! isset( $location_data[ $l['user_id'] ] ) || $location_data[ $l['user_id'] ]['level'] > $level ) {
                     $location_data[ $l['user_id'] ] = [
                         'level'      => $level,
